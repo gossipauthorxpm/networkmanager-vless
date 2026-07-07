@@ -1,0 +1,5 @@
+[VPN Connection]
+name=Xray VLESS
+service=org.freedesktop.NetworkManager.xray
+program=/usr/libexec/nm-xray-vpn
+supports-presets=no

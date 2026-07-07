@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>XrayAuth</class>
+ <widget class="QWidget" name="XrayAuth">
+  <layout class="QFormLayout" name="formLayout">
+   <item row="0" column="0">
+    <widget class="QLabel" name="lbl_subscriptionUrl">
+     <property name="text">
+      <string>Subscription URL:</string>
+     </property>
+    </widget>
+   </item>
+   <item row="0" column="1">
+    <widget class="QLineEdit" name="le_subscriptionUrl"/>
+   </item>
+   <item row="1" column="0">
+    <widget class="QLabel" name="lbl_nodeLabel">
+     <property name="text">
+      <string>Server:</string>
+     </property>
+    </widget>
+   </item>
+   <item row="1" column="1">
+    <layout class="QHBoxLayout" name="nodeLayout">
+     <item>
+      <widget class="QLabel" name="lbl_node">
+       <property name="text">
+        <string>Not selected</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="btn_pickNode">
+       <property name="text">
+        <string>Select server…</string>
+       </property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

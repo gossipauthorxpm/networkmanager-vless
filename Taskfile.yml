@@ -1,0 +1,93 @@
+version: "3"
+
+vars:
+  PREFIX: /usr
+  DESTDIR: ""
+  BINDIR: "{{.PREFIX}}/bin"
+  LIBEXECDIR: "{{.PREFIX}}/libexec"
+  SYSCONFDIR: /etc
+  GO: go
+  GOBUILD_FLAGS: -trimpath -ldflags="-s -w"
+
+tasks:
+  default:
+    desc: Build all binaries
+    cmds:
+      - task: build
+
+  build:
+    desc: Build all binaries into bin/
+    cmds:
+      - mkdir -p bin
+      - "{{.GO}} build {{.GOBUILD_FLAGS}} -o bin/nm-xrayd ./cmd/nm-xrayd"
+      - "{{.GO}} build {{.GOBUILD_FLAGS}} -o bin/nm-xray-vpn ./cmd/nm-xray-vpn"
+      - "{{.GO}} build {{.GOBUILD_FLAGS}} -o bin/nm-xrayctl ./cmd/nm-xrayctl"
+      - "{{.GO}} build {{.GOBUILD_FLAGS}} -o bin/nm-xray-setup ./cmd/nm-xray-setup"
+      - "{{.GO}} build {{.GOBUILD_FLAGS}} -o bin/nm-xray-auth-dialog ./cmd/nm-xray-auth-dialog"
+
+  test:
+    desc: Run Go tests
+    cmds:
+      - "{{.GO}} test ./..."
+
+  check:
+    desc: Build and run tests
+    deps:
+      - build
+      - test
+
+  install:
+    desc: Install binaries, systemd unit, D-Bus policy, NM plugin descriptor
+    deps:
+      - build
+    cmds:
+      - install -d "{{.DESTDIR}}{{.LIBEXECDIR}}"
+      - install -d "{{.DESTDIR}}{{.BINDIR}}"
+      - install -d "{{.DESTDIR}}{{.SYSCONFDIR}}/dbus-1/system.d"
+      - install -d "{{.DESTDIR}}/usr/lib/systemd/system"
+      - install -d "{{.DESTDIR}}/usr/lib/NetworkManager/VPN"
+      - install -d "{{.DESTDIR}}/var/lib/nm-xrayd/subscriptions"
+      - install -m 0755 bin/nm-xrayd "{{.DESTDIR}}{{.LIBEXECDIR}}/nm-xrayd"
+      - install -m 0755 bin/nm-xray-vpn "{{.DESTDIR}}{{.LIBEXECDIR}}/nm-xray-vpn"
+      - install -m 0755 bin/nm-xray-auth-dialog "{{.DESTDIR}}{{.LIBEXECDIR}}/nm-xray-auth-dialog"
+      - install -m 0755 bin/nm-xray-setup "{{.DESTDIR}}{{.BINDIR}}/nm-xray-setup"
+      - install -m 0755 bin/nm-xrayctl "{{.DESTDIR}}{{.BINDIR}}/nm-xrayctl"
+      - install -m 0644 packaging/nm-xrayd.conf "{{.DESTDIR}}{{.SYSCONFDIR}}/dbus-1/system.d/nm-xrayd.conf"
+      - install -m 0644 packaging/nm-xray-vpn.conf "{{.DESTDIR}}{{.SYSCONFDIR}}/dbus-1/system.d/nm-xray-vpn.conf"
+      - install -m 0644 packaging/nm-xrayd.service "{{.DESTDIR}}/usr/lib/systemd/system/nm-xrayd.service"
+      - install -m 0644 packaging/nm-xray-vpn.name "{{.DESTDIR}}/usr/lib/NetworkManager/VPN/nm-xray-vpn.name"
+
+  uninstall:
+    desc: Remove installed files
+    cmds:
+      - rm -f "{{.DESTDIR}}{{.LIBEXECDIR}}/nm-xrayd"
+      - rm -f "{{.DESTDIR}}{{.LIBEXECDIR}}/nm-xray-vpn"
+      - rm -f "{{.DESTDIR}}{{.LIBEXECDIR}}/nm-xray-auth-dialog"
+      - rm -f "{{.DESTDIR}}{{.BINDIR}}/nm-xray-setup"
+      - rm -f "{{.DESTDIR}}{{.BINDIR}}/nm-xrayctl"
+      - rm -f "{{.DESTDIR}}{{.SYSCONFDIR}}/dbus-1/system.d/nm-xrayd.conf"
+      - rm -f "{{.DESTDIR}}{{.SYSCONFDIR}}/dbus-1/system.d/nm-xray-vpn.conf"
+      - rm -f "{{.DESTDIR}}/usr/lib/systemd/system/nm-xrayd.service"
+      - rm -f "{{.DESTDIR}}/usr/lib/NetworkManager/VPN/nm-xray-vpn.name"
+
+  clean:
+    desc: Remove build artifacts
+    cmds:
+      - rm -rf bin/
+
+  dev:daemon:
+    desc: Run nm-xrayd on session bus (local dev)
+    deps:
+      - build
+    cmds:
+      - ./scripts/dev-daemon.sh
+
+  build:plasma:
+    desc: Build KDE plasma-nm Xray UI plugin
+    cmds:
+      - ./scripts/build-plasma-nm-xray.sh
+
+  install:plasma:
+    desc: Build and install plasma-nm Xray UI plugin into /usr/lib64 (needs sudo)
+    cmds:
+      - ./scripts/install-plasma-nm-xray.sh

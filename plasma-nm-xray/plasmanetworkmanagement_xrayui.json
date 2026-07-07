@@ -1,0 +1,11 @@
+{
+    "KPlugin": {
+        "Category": "VPNService",
+        "Description": "VLESS VPN via Xray-Core (TUN)",
+        "EnabledByDefault": false,
+        "License": "GPL",
+        "Name": "Xray VLESS",
+        "Version": "0.1"
+    },
+    "X-NetworkManager-Services": "org.freedesktop.NetworkManager.xray"
+}

@@ -1,0 +1,19 @@
+[Unit]
+Description=NetworkManager Xray VLESS helper daemon
+After=network.target dbus.service
+Wants=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/libexec/nm-xrayd
+Restart=on-failure
+RuntimeDirectory=nm-xrayd
+StateDirectory=nm-xrayd
+Environment=NM_XRAYD_WORKDIR=/run/nm-xrayd
+Environment=NM_XRAYD_STORE=/var/lib/nm-xrayd/subscriptions
+AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

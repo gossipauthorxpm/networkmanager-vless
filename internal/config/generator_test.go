@@ -42,9 +42,17 @@ func TestGenerate_VLESSRealityTUN(t *testing.T) {
 	if !strings.Contains(string(rawJSON), `"protocol": "tun"`) {
 		t.Fatal("missing tun in json")
 	}
-	if cfg.Routing.Rules[0].Domain == nil || cfg.Routing.Rules[0].Domain[0] != p.Address {
-		t.Fatalf("expected domain bypass rule, got %+v", cfg.Routing.Rules[0])
+	rule := cfg.Routing.Rules[0]
+	if rule.OutboundTag != "direct" {
+		t.Fatalf("expected direct bypass rule, got %+v", rule)
 	}
+	if rule.Domain != nil && rule.Domain[0] == p.Address {
+		return
+	}
+	if rule.IP != nil && len(rule.IP) > 0 {
+		return
+	}
+	t.Fatalf("expected domain or ip bypass rule, got %+v", rule)
 }
 
 func TestGenerate_PhysicalIface(t *testing.T) {
@@ -64,6 +72,30 @@ func TestGenerate_PhysicalIface(t *testing.T) {
 	}
 	if !strings.Contains(string(rawJSON), `"autoOutboundsInterface": "enp42s0"`) {
 		t.Fatal("missing autoOutboundsInterface in json")
+	}
+}
+
+func TestGenerate_DirectOutboundNoStreamSettings(t *testing.T) {
+	p := &node.Profile{Address: "203.0.113.10", Port: 443, UUID: "test"}
+	opts := DefaultOptions()
+	opts.PhysicalIface = "enp42s0"
+	cfg, err := Generate(p, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	direct := cfg.Outbounds[1]
+	if direct.Tag != "direct" {
+		t.Fatalf("outbound: %+v", direct)
+	}
+	if direct.StreamSettings != nil {
+		t.Fatalf("direct outbound must not set streamSettings, got %+v", direct.StreamSettings)
+	}
+	raw, err := MarshalJSON(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), `"network": ""`) {
+		t.Fatal("config must not contain empty network field")
 	}
 }
 

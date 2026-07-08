@@ -5,10 +5,13 @@
 
 #include "nm-xray-service.h"
 #include "xraypicker.h"
+#include "xrayruntime.h"
 
+#include <NetworkManagerQt/Manager>
 #include <NetworkManagerQt/Setting>
 
 #include <QDBusMetaType>
+#include <QShowEvent>
 
 XrayWidget::XrayWidget(const NetworkManager::VpnSetting::Ptr &setting, QWidget *parent, Qt::WindowFlags f)
     : SettingWidget(setting, parent, f)
@@ -22,6 +25,20 @@ XrayWidget::XrayWidget(const NetworkManager::VpnSetting::Ptr &setting, QWidget *
 
     connect(m_ui->le_subscriptionUrl, &QLineEdit::textChanged, this, &XrayWidget::slotWidgetChanged);
     connect(m_ui->btn_pickNode, &QPushButton::clicked, this, &XrayWidget::pickNode);
+
+    if (NetworkManager::Notifier *nm = NetworkManager::notifier()) {
+        connect(nm, &NetworkManager::Notifier::activeConnectionAdded, this, [this](const QString &) {
+            updateNodePickerState();
+        });
+        connect(nm, &NetworkManager::Notifier::activeConnectionRemoved, this, [this](const QString &) {
+            updateNodePickerState();
+        });
+        connect(nm, &NetworkManager::Notifier::activeConnectionsChanged, this, [this]() {
+            updateNodePickerState();
+        });
+    }
+
+    updateNodePickerState();
 
     KAcceleratorManager::manage(this);
 
@@ -40,9 +57,19 @@ void XrayWidget::loadConfig(const NetworkManager::Setting::Ptr &setting)
     Q_UNUSED(setting);
 
     const NMStringMap data = m_setting->data();
-    m_ui->le_subscriptionUrl->setText(data.value(QLatin1String(NM_XRAY_KEY_SUBSCRIPTION_URL)));
-    m_selectedNodeId = data.value(QLatin1String(NM_XRAY_KEY_SELECTED_NODE_ID));
-    m_selectedNodeName = data.value(QLatin1String(NM_XRAY_KEY_SELECTED_NODE));
+    const NMStringMap secrets = m_setting->secrets();
+
+    auto value = [&](const char *key) -> QString {
+        const QString fromData = data.value(QLatin1String(key));
+        if (!fromData.isEmpty()) {
+            return fromData;
+        }
+        return secrets.value(QLatin1String(key));
+    };
+
+    m_ui->le_subscriptionUrl->setText(value(NM_XRAY_KEY_SUBSCRIPTION_URL));
+    m_selectedNodeId = value(NM_XRAY_KEY_SELECTED_NODE_ID);
+    m_selectedNodeName = value(NM_XRAY_KEY_SELECTED_NODE);
     if (!m_selectedNodeName.isEmpty()) {
         m_ui->lbl_node->setText(m_selectedNodeName);
     } else if (!m_selectedNodeId.isEmpty()) {
@@ -70,6 +97,7 @@ QVariantMap XrayWidget::setting() const
     }
 
     setting.setData(data);
+    setting.setSecrets(data);
     return setting.toMap();
 }
 
@@ -78,8 +106,28 @@ bool XrayWidget::isValid() const
     return !m_ui->le_subscriptionUrl->text().trimmed().isEmpty() && !m_selectedNodeId.isEmpty();
 }
 
+void XrayWidget::showEvent(QShowEvent *event)
+{
+    SettingWidget::showEvent(event);
+    updateNodePickerState();
+}
+
+void XrayWidget::updateNodePickerState()
+{
+    const bool active = XrayRuntime::isVpnActive();
+    m_ui->btn_pickNode->setEnabled(!active);
+    if (active) {
+        m_ui->btn_pickNode->setToolTip(tr("Disconnect the VPN before selecting another server."));
+    } else {
+        m_ui->btn_pickNode->setToolTip(QString());
+    }
+}
+
 void XrayWidget::pickNode()
 {
+    if (!m_ui->btn_pickNode->isEnabled()) {
+        return;
+    }
     QString nodeId;
     QString nodeName;
     if (!XrayPicker::pickNode(m_ui->le_subscriptionUrl->text().trimmed(), this, &nodeId, &nodeName)) {

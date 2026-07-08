@@ -50,6 +50,26 @@ func TestNeedSecrets_NeverBlocks(t *testing.T) {
 	}
 }
 
+func TestExtractVPNData_DataWinsOverSecrets(t *testing.T) {
+	conn := map[string]map[string]dbus.Variant{
+		"vpn": {
+			"data": dbus.MakeVariant(map[string]string{
+				dbusapi.KeySelectedNodeID: "node-new",
+				dbusapi.KeySelectedNode:   "Germany",
+			}),
+			"secrets": dbus.MakeVariant(map[string]string{
+				dbusapi.KeySelectedNodeID: "node-old",
+				dbusapi.KeySelectedNode:   "Armenia",
+			}),
+		},
+	}
+
+	_, nodeID, nodeName := extractVPNData(conn)
+	if nodeID != "node-new" || nodeName != "Germany" {
+		t.Fatalf("expected data to win, got %q %q", nodeID, nodeName)
+	}
+}
+
 func TestExtractVPNData_FlatKeys(t *testing.T) {
 	conn := map[string]map[string]dbus.Variant{
 		"vpn": {

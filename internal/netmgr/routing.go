@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gossipauthorxpm/networkmanager-vless/internal/netutil"
 	"github.com/vishvananda/netlink"
 )
 
@@ -37,13 +38,9 @@ func (m *Manager) Setup(tunName, serverHost, tunGateway string) error {
 		return fmt.Errorf("network already configured")
 	}
 
-	serverIP := serverHost
-	if ip := net.ParseIP(serverHost); ip == nil {
-		ips, err := net.LookupIP(serverHost)
-		if err != nil || len(ips) == 0 {
-			return fmt.Errorf("resolve server %s: %w", serverHost, err)
-		}
-		serverIP = ips[0].String()
+	serverIPs, err := netutil.ResolveIPv4s(serverHost)
+	if err != nil {
+		return fmt.Errorf("resolve server %s: %w", serverHost, err)
 	}
 
 	link, err := netlink.LinkByName(tunName)
@@ -64,7 +61,7 @@ func (m *Manager) Setup(tunName, serverHost, tunGateway string) error {
 		return fmt.Errorf("detect default route: %w", err)
 	}
 
-	for _, dst := range bypassCIDRs(defaultRoute, serverIP) {
+	for _, dst := range bypassCIDRs(defaultRoute, serverIPs) {
 		bypass := netlink.Route{
 			LinkIndex: defaultRoute.LinkIndex,
 			Dst:       dst,
@@ -100,7 +97,7 @@ func (m *Manager) Setup(tunName, serverHost, tunGateway string) error {
 	m.snap.rulesAdded = append(m.snap.rulesAdded, *rule)
 
 	m.snap.tunName = tunName
-	m.snap.serverIP = serverIP
+	m.snap.serverIP = strings.Join(serverIPs, ",")
 	return nil
 }
 
@@ -259,7 +256,7 @@ func PhysicalInterfaceName() (string, error) {
 	return link.Attrs().Name, nil
 }
 
-func bypassCIDRs(defaultRoute *netlink.Route, serverIP string) []*net.IPNet {
+func bypassCIDRs(defaultRoute *netlink.Route, serverIPs []string) []*net.IPNet {
 	seen := map[string]struct{}{}
 	var out []*net.IPNet
 	add := func(cidr string) {
@@ -288,11 +285,14 @@ func bypassCIDRs(defaultRoute *netlink.Route, serverIP string) []*net.IPNet {
 			}
 		}
 	}
-	if serverIP != "" {
-		add(serverIP + "/32")
+	for _, ip := range serverIPs {
+		add(ip + "/32")
 	}
 	for _, dns := range []string{"1.1.1.1", "8.8.8.8", "8.8.4.4"} {
 		add(dns + "/32")
+	}
+	for _, priv := range []string{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"} {
+		add(priv)
 	}
 	return out
 }

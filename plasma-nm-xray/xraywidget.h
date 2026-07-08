@@ -7,6 +7,8 @@
 
 #include "settingwidget.h"
 
+class QShowEvent;
+
 namespace Ui
 {
 class XrayWidget;
@@ -23,10 +25,14 @@ public:
     QVariantMap setting() const override;
     bool isValid() const override;
 
+protected:
+    void showEvent(QShowEvent *event) override;
+
 private Q_SLOTS:
     void pickNode();
 
 private:
+    void updateNodePickerState();
     Ui::XrayWidget *const m_ui;
     NetworkManager::VpnSetting::Ptr m_setting;
     QString m_selectedNodeId;

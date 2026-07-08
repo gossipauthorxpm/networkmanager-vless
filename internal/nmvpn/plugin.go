@@ -216,10 +216,10 @@ func extractVPNData(connection map[string]map[string]dbus.Variant) (subURL, node
 
 func vpnDataItems(vpn map[string]dbus.Variant) map[string]string {
 	out := map[string]string{}
-	for k, v := range variantStringMap(vpn["data"]) {
+	for k, v := range variantStringMap(vpn["secrets"]) {
 		out[k] = v
 	}
-	for k, v := range variantStringMap(vpn["secrets"]) {
+	for k, v := range variantStringMap(vpn["data"]) {
 		out[k] = v
 	}
 	for _, key := range []string{

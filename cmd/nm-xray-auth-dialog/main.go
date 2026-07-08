@@ -53,32 +53,55 @@ func main() {
 		ids = append(ids, n.ID)
 	}
 
-	selected, err := zenitySelect("Select VPN node", labels)
+	idx, err := uiSelect("Select VPN node", ids, labels)
 	if err != nil {
 		fail(err)
 	}
-	idx := indexOf(labels, selected)
-	if idx < 0 {
+	if idx < 0 || idx >= len(ids) {
 		fail(fmt.Errorf("invalid selection"))
 	}
-	fmt.Print(ids[idx])
+	fmt.Printf("%s\n%s\n", ids[idx], labels[idx])
 }
 
-func zenitySelect(title string, options []string) (string, error) {
-	if _, err := exec.LookPath("zenity"); err != nil {
-		// fallback: first node
-		if len(options) == 0 {
-			return "", fmt.Errorf("zenity not found and no options")
-		}
-		return options[0], nil
+func uiSelect(title string, ids, labels []string) (int, error) {
+	if _, err := exec.LookPath("kdialog"); err == nil {
+		return kdialogSelect(title, ids, labels)
 	}
+	if _, err := exec.LookPath("zenity"); err == nil {
+		return zenitySelect(title, labels)
+	}
+	return -1, fmt.Errorf("install kdialog (KDE) or zenity (GNOME) to select a VPN node")
+}
+
+func kdialogSelect(title string, ids, labels []string) (int, error) {
+	args := []string{"--title", title, "--menu", title}
+	for i, label := range labels {
+		args = append(args, ids[i], label)
+	}
+	out, err := exec.Command("kdialog", args...).Output()
+	if err != nil {
+		if exitErr, ok := err.(*exec.ExitError); ok && exitErr.ExitCode() == 1 {
+			return -1, fmt.Errorf("selection cancelled")
+		}
+		return -1, err
+	}
+	selectedID := strings.TrimSpace(string(out))
+	for i, id := range ids {
+		if id == selectedID {
+			return i, nil
+		}
+	}
+	return -1, fmt.Errorf("invalid selection")
+}
+
+func zenitySelect(title string, options []string) (int, error) {
 	args := []string{"--list", "--title", title, "--column", "Node", "--height", "400", "--width", "500"}
 	args = append(args, options...)
 	out, err := exec.Command("zenity", args...).Output()
 	if err != nil {
-		return "", err
+		return -1, err
 	}
-	return strings.TrimSpace(string(out)), nil
+	return indexOf(options, strings.TrimSpace(string(out))), nil
 }
 
 func indexOf(items []string, want string) int {

@@ -7,7 +7,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Widgets)
+find_package(Qt6 REQUIRED COMPONENTS Widgets DBus)
 find_package(KF6CoreAddons REQUIRED)
 find_package(KF6I18n REQUIRED)
 find_package(KF6WidgetsAddons REQUIRED)
@@ -31,6 +31,7 @@ add_library(plasmanetworkmanagement_xrayui MODULE
     xraywidget.cpp
     xrayauth.cpp
     xraypicker.cpp
+    xrayruntime.cpp
     xraywidget.ui
     xrayauth.ui
 )
@@ -49,6 +50,7 @@ target_link_libraries(plasmanetworkmanagement_xrayui PRIVATE
     KF6::WidgetsAddons
     KF6::NetworkManagerQt
     Qt6::Widgets
+    Qt6::DBus
 )
 
 set_target_properties(plasmanetworkmanagement_xrayui PROPERTIES

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 
+	"github.com/gossipauthorxpm/networkmanager-vless/internal/netutil"
 	"github.com/gossipauthorxpm/networkmanager-vless/internal/node"
 )
 
@@ -23,7 +24,7 @@ func DefaultOptions() Options {
 		TunName:    "xray0",
 		TunMTU:     1500,
 		TunGateway: "198.18.0.1/15",
-		LogLevel:   "warning",
+		LogLevel:   "error",
 	}
 }
 
@@ -38,6 +39,7 @@ type XrayConfig struct {
 
 type LogConfig struct {
 	Loglevel string `json:"loglevel"`
+	Access   string `json:"access,omitempty"`
 }
 
 type Inbound struct {
@@ -67,12 +69,17 @@ type Outbound struct {
 }
 
 type StreamSettings struct {
-	Network         string           `json:"network"`
+	Network         string           `json:"network,omitempty"`
 	Security        string           `json:"security,omitempty"`
 	RealitySettings *RealitySettings `json:"realitySettings,omitempty"`
 	TLSSettings     *TLSSettings     `json:"tlsSettings,omitempty"`
 	WSSettings      *WSSettings      `json:"wsSettings,omitempty"`
 	GRPCSettings    *GRPCSettings    `json:"grpcSettings,omitempty"`
+	Sockopt         *Sockopt         `json:"sockopt,omitempty"`
+}
+
+type Sockopt struct {
+	Interface string `json:"interface,omitempty"`
 }
 
 type RealitySettings struct {
@@ -157,11 +164,13 @@ func Generate(p *node.Profile, opts Options) (*XrayConfig, error) {
 		outboundIface = "auto"
 	}
 
-	directSettings, _ := json.Marshal(map[string]any{})
+	directSettings, _ := json.Marshal(map[string]any{"domainStrategy": "UseIP"})
 	blockSettings, _ := json.Marshal(map[string]any{})
 
+	bypassRules := serverBypassRules(p.Address)
+
 	cfg := &XrayConfig{
-		Log: LogConfig{Loglevel: opts.LogLevel},
+		Log: LogConfig{Loglevel: opts.LogLevel, Access: "none"},
 		Inbounds: []Inbound{{
 			Tag:      "tun-in",
 			Protocol: "tun",
@@ -178,19 +187,16 @@ func Generate(p *node.Profile, opts Options) (*XrayConfig, error) {
 		}},
 		Outbounds: []Outbound{
 			proxyOutbound,
-			{Tag: "direct", Protocol: "freedom", Settings: directSettings},
+			directOutbound(opts.PhysicalIface, directSettings),
 			{Tag: "block", Protocol: "blackhole", Settings: blockSettings},
 		},
 		Routing: RoutingConfig{
 			DomainStrategy: "IPIfNonMatch",
-			Rules: []RoutingRule{
-				serverBypassRule(p.Address),
-				{
-					Type:        "field",
-					IP:          []string{"geoip:private"},
-					OutboundTag: "direct",
-				},
-			},
+			Rules: append(bypassRules, RoutingRule{
+				Type:        "field",
+				IP:          []string{"geoip:private"},
+				OutboundTag: "direct",
+			}),
 		},
 		DNS: &DNSConfig{
 			Servers: []any{
@@ -260,6 +266,26 @@ func buildVLESSOutbound(p *node.Profile) (Outbound, error) {
 // MarshalJSON serializes config with indentation for runtime files.
 func MarshalJSON(cfg *XrayConfig) ([]byte, error) {
 	return json.MarshalIndent(cfg, "", "  ")
+}
+
+func directOutbound(_ string, settings json.RawMessage) Outbound {
+	return Outbound{Tag: "direct", Protocol: "freedom", Settings: settings}
+}
+
+func serverBypassRules(address string) []RoutingRule {
+	ips, err := netutil.ResolveIPv4s(address)
+	if err == nil {
+		return []RoutingRule{{
+			Type:        "field",
+			IP:          ips,
+			OutboundTag: "direct",
+		}}
+	}
+	return []RoutingRule{{
+		Type:        "field",
+		Domain:      []string{address},
+		OutboundTag: "direct",
+	}}
 }
 
 func serverBypassRule(address string) RoutingRule {

@@ -2,27 +2,84 @@
 
 #include "xraypicker.h"
 
-#include <QCoreApplication>
-#include <QFile>
+#include <QDBusConnection>
+#include <QDBusInterface>
+#include <QDBusReply>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLabel>
+#include <QListWidget>
 #include <QMessageBox>
-#include <QProcess>
-#include <QStandardPaths>
+#include <QVBoxLayout>
 
 namespace
 {
-QString authDialogBinary()
+struct NodeEntry {
+    QString id;
+    QString name;
+};
+
+bool fetchNodes(const QString &subscriptionUrl, QList<NodeEntry> *nodes, QString *error)
 {
-    const QStringList candidates = {
-        QStringLiteral("/usr/libexec/nm-xray-auth-dialog"),
-        QStringLiteral("/usr/local/libexec/nm-xray-auth-dialog"),
-    };
-    for (const QString &path : candidates) {
-        if (QFile::exists(path)) {
-            return path;
+    QDBusConnection bus = QDBusConnection::systemBus();
+    QDBusInterface iface(QStringLiteral("org.freedesktop.nm_xrayd"),
+                         QStringLiteral("/org/freedesktop/nm_xrayd"),
+                         QStringLiteral("org.freedesktop.nm_xrayd"),
+                         bus);
+    if (!iface.isValid()) {
+        *error = QObject::tr("Cannot reach nm-xrayd on D-Bus. Is nm-xrayd.service running?");
+        return false;
+    }
+
+    QDBusReply<QString> subReply = iface.call(QStringLiteral("SubscriptionRefresh"), subscriptionUrl);
+    if (!subReply.isValid()) {
+        *error = subReply.error().message();
+        return false;
+    }
+
+    QDBusReply<QString> nodesReply = iface.call(QStringLiteral("SubscriptionNodes"), subReply.value());
+    if (!nodesReply.isValid()) {
+        *error = nodesReply.error().message();
+        return false;
+    }
+
+    const QJsonDocument doc = QJsonDocument::fromJson(nodesReply.value().toUtf8());
+    if (!doc.isArray()) {
+        *error = QObject::tr("Invalid node list from nm-xrayd.");
+        return false;
+    }
+
+    nodes->clear();
+    for (const QJsonValue &value : doc.array()) {
+        if (!value.isObject()) {
+            continue;
+        }
+        const QJsonObject obj = value.toObject();
+        NodeEntry entry;
+        entry.id = obj.value(QStringLiteral("id")).toString();
+        entry.name = obj.value(QStringLiteral("name")).toString();
+        if (entry.name.isEmpty()) {
+            const QString address = obj.value(QStringLiteral("address")).toString();
+            const int port = obj.value(QStringLiteral("port")).toInt();
+            if (!address.isEmpty() && port > 0) {
+                entry.name = QStringLiteral("%1:%2").arg(address).arg(port);
+            } else {
+                entry.name = entry.id;
+            }
+        }
+        if (!entry.id.isEmpty()) {
+            nodes->append(entry);
         }
     }
-    const QString inPath = QStandardPaths::findExecutable(QStringLiteral("nm-xray-auth-dialog"));
-    return inPath;
+
+    if (nodes->isEmpty()) {
+        *error = QObject::tr("Subscription contains no nodes.");
+        return false;
+    }
+    return true;
 }
 }
 
@@ -33,38 +90,50 @@ bool XrayPicker::pickNode(const QString &subscriptionUrl, QWidget *parent, QStri
         return false;
     }
 
-    const QString binary = authDialogBinary();
-    if (binary.isEmpty()) {
-        QMessageBox::critical(parent, QObject::tr("Xray VLESS"), QObject::tr("nm-xray-auth-dialog was not found."));
+    QList<NodeEntry> nodes;
+    QString error;
+    if (!fetchNodes(subscriptionUrl, &nodes, &error)) {
+        QMessageBox::critical(parent, QObject::tr("Xray VLESS"), error);
         return false;
     }
 
-    QProcess proc;
-    proc.setProgram(binary);
-    proc.setArguments({QStringLiteral("--sub"), subscriptionUrl});
-    proc.start();
-    if (!proc.waitForStarted()) {
-        QMessageBox::critical(parent, QObject::tr("Xray VLESS"), QObject::tr("Failed to start node picker."));
-        return false;
+    QDialog dialog(parent);
+    dialog.setWindowTitle(QObject::tr("Select VPN Server"));
+    dialog.resize(520, 420);
+
+    auto *layout = new QVBoxLayout(&dialog);
+    layout->addWidget(new QLabel(QObject::tr("Choose a node from the subscription:")));
+
+    auto *list = new QListWidget(&dialog);
+    for (const NodeEntry &entry : nodes) {
+        auto *item = new QListWidgetItem(entry.name);
+        item->setData(Qt::UserRole, entry.id);
+        item->setData(Qt::UserRole + 1, entry.name);
+        list->addItem(item);
     }
-    if (!proc.waitForFinished(-1)) {
-        QMessageBox::warning(parent, QObject::tr("Xray VLESS"), QObject::tr("Node selection was cancelled."));
-        return false;
-    }
-    if (proc.exitStatus() != QProcess::NormalExit || proc.exitCode() != 0) {
+    list->setCurrentRow(0);
+    layout->addWidget(list);
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    QObject::connect(list, &QListWidget::itemDoubleClicked, &dialog, &QDialog::accept);
+    layout->addWidget(buttons);
+
+    if (dialog.exec() != QDialog::Accepted) {
         return false;
     }
 
-    const QString id = QString::fromUtf8(proc.readAllStandardOutput()).trimmed();
-    if (id.isEmpty()) {
+    const QListWidgetItem *selected = list->currentItem();
+    if (!selected) {
         return false;
     }
 
     if (nodeId) {
-        *nodeId = id;
+        *nodeId = selected->data(Qt::UserRole).toString();
     }
     if (nodeName) {
-        *nodeName = id;
+        *nodeName = selected->data(Qt::UserRole + 1).toString();
     }
     return true;
 }

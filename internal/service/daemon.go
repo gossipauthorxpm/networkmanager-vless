@@ -113,14 +113,11 @@ type ConnectRequest struct {
 	NodeName        string
 }
 
-// Connect starts VPN session for the selected node.
+// Connect starts or switches VPN session for the selected node.
 func (d *Daemon) Connect(req ConnectRequest) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
-	if d.orch.Running() {
-		return fmt.Errorf("already connected")
-	}
 	if req.SubscriptionURL == "" {
 		return fmt.Errorf("subscription-url is required")
 	}
@@ -137,6 +134,15 @@ func (d *Daemon) Connect(req ConnectRequest) error {
 	profile, err := entry.FindNode(selector)
 	if err != nil {
 		return err
+	}
+
+	if d.orch.Running() {
+		if profile.ID == d.status.NodeID {
+			return nil
+		}
+		if err := d.orch.Disconnect(); err != nil {
+			return fmt.Errorf("switch node: disconnect: %w", err)
+		}
 	}
 
 	ctx := context.Background()

@@ -54,11 +54,11 @@ func TestSameIPNet(t *testing.T) {
 func TestBypassCIDRsIncludesGatewayAndServer(t *testing.T) {
 	gw := net.ParseIP("192.168.1.1")
 	r := &netlink.Route{Gw: gw, LinkIndex: 1}
-	cidrs := bypassCIDRs(r, "203.0.113.5")
-	if len(cidrs) < 2 {
-		t.Fatalf("expected gateway and server bypasses, got %d", len(cidrs))
+	cidrs := bypassCIDRs(r, []string{"203.0.113.5"})
+	if len(cidrs) < 5 {
+		t.Fatalf("expected gateway, server, dns and private bypasses, got %d", len(cidrs))
 	}
-	foundGW, foundSrv := false, false
+	foundGW, foundSrv, foundPriv := false, false, false
 	for _, n := range cidrs {
 		if n.IP.Equal(gw) {
 			foundGW = true
@@ -66,8 +66,11 @@ func TestBypassCIDRsIncludesGatewayAndServer(t *testing.T) {
 		if n.IP.Equal(net.ParseIP("203.0.113.5")) {
 			foundSrv = true
 		}
+		if n.String() == "10.0.0.0/8" {
+			foundPriv = true
+		}
 	}
-	if !foundGW || !foundSrv {
+	if !foundGW || !foundSrv || !foundPriv {
 		t.Fatalf("cidrs=%v", cidrs)
 	}
 }

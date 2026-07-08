@@ -349,15 +349,15 @@ gantt
     title Split tunneling roadmap
     dateFormat YYYY-MM-DD
     section Core
-    "Фаза 0 типы и контракты"     :f0, 2026-07-09, 2d
-    "Фаза 1 geo-файлы"            :f1, after f0, 2d
-    "Фаза 2 импорт правил"        :f2, after f1, 3d
+        Фаза 0 типы и контракты     :f0, 2026-07-09, 2d
+        Фаза 1 geo файлы             :f1, after f0, 2d
+        Фаза 2 импорт правил         :f2, after f1, 3d
     section Integration
-    "Фаза 3 DNS"                  :f3, after f2, 1d
-    "Фаза 4 NM profile"           :f4, after f2, 2d
+        Фаза 3 DNS                   :f3, after f2, 1d
+        Фаза 4 NM profile            :f4, after f3, 2d
     section Optional
-    "Фаза 5 whitelist"            :f5, after f4, 3d
-    "Фаза 6 UI"                   :f6, after f4, 2d
+        Фаза 5 whitelist             :f5, after f4, 3d
+        Фаза 6 UI                    :f6, after f4, 2d
 ```
 
 **MVP:** фазы 0 + 1 + 2 + 4 с режимом `only_blocked` — тест через `nm-xrayctl --routing-mode only_blocked` без UI.
